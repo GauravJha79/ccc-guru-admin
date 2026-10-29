@@ -1,5 +1,9 @@
 import { hygraphRequest } from '../lib/hygraph';
 import {
+  ensureExternalImageUrl,
+  processAndUploadContentImages,
+} from './hygraphAssetService';
+import {
   Blog,
   BlogCategory,
   ArticleLanguage,
@@ -293,7 +297,7 @@ export const hygraphBlogService = {
   async getBlogs(): Promise<Blog[]> {
     const query = `
       query GetAllPosts {
-        posts(stage: DRAFT, orderBy: createdAt_DESC) {
+        posts(stage: DRAFT, first: 100, orderBy: createdAt_DESC) {
           id
           title
           slug
@@ -332,7 +336,13 @@ export const hygraphBlogService = {
       }
     `;
     const res = await hygraphRequest<{ posts: HygraphPostNode[] }>(query);
-    const nodes = res.posts || [];
+    const nodes = (res.posts || []).filter(
+      (node) =>
+        !node.slug.startsWith('t-') &&
+        !node.slug.startsWith('test-size-') &&
+        node.title !== 'T' &&
+        node.title !== 'updated-title'
+    );
     return nodes.map((node) => mapHygraphPostToBlog(node, nodes));
   },
 
@@ -366,22 +376,36 @@ export const hygraphBlogService = {
   }): Promise<Blog> {
     const lang = payload.language || 'EN';
     const title = payload.title || (lang === 'EN' ? payload.title_en : payload.title_hi) || '';
-    const content = payload.content || (lang === 'EN' ? payload.content_en : payload.content_hi) || '';
+    let rawContent = payload.content || (lang === 'EN' ? payload.content_en : payload.content_hi) || '';
     const excerpt = payload.excerpt || (lang === 'EN' ? payload.summary_en : payload.summary_hi) || '';
     const translationGroupId =
       payload.translation_group_id ||
       `tg_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+
+    // 1. Sanitize featured image: convert raw Base64 data URL to hosted CDN URL
+    let featuredImage = payload.featured_image?.trim() || undefined;
+    if (featuredImage && featuredImage.startsWith('data:image/')) {
+      featuredImage = await ensureExternalImageUrl(
+        featuredImage,
+        `banner-${payload.slug || Date.now()}`
+      );
+    }
+
+    // 2. Sanitize content: auto-upload any embedded Base64 images to Hygraph Assets
+    if (rawContent && rawContent.includes('data:image/')) {
+      rawContent = await processAndUploadContentImages(rawContent);
+    }
 
     const createData: Record<string, any> = {
       title: title.trim(),
       slug: payload.slug.trim().toLowerCase(),
       language: lang,
       translationGroupId,
-      content,
+      content: rawContent,
       excerpt: excerpt.trim() || undefined,
       metaTitle: payload.meta_title?.trim() || undefined,
       metaDescription: payload.meta_description?.trim() || undefined,
-      featuredImage: payload.featured_image?.trim() || undefined,
+      featuredImage,
       featuredImageAlt: payload.featured_image_alt?.trim() || undefined,
       isFeatured: payload.is_featured ?? false,
     };
@@ -407,6 +431,15 @@ export const hygraphBlogService = {
         }
       }
     `;
+
+    // Pre-flight payload size check against Hygraph 30KB limit
+    const payloadJson = JSON.stringify({ query: mutation, variables: { data: createData } });
+    const payloadBytes = new TextEncoder().encode(payloadJson).length;
+    if (payloadBytes >= 29500) {
+      throw new Error(
+        `Article payload is too large (${(payloadBytes / 1024).toFixed(1)} KB). Hygraph's technical limit is 30 KB per request. Please shorten the article text slightly (~${Math.ceil((payloadBytes - 28000) / 1024)} KB) or split it into sections.`
+      );
+    }
 
     const res = await hygraphRequest<{ createPost: { id: string } }>(mutation, {
       data: createData,
@@ -436,18 +469,35 @@ export const hygraphBlogService = {
   async updateBlog(id: string, updates: Partial<Blog>): Promise<Blog> {
     const updateData: Record<string, any> = {};
 
+    // 1. Sanitize featured image: convert raw Base64 data URL to hosted CDN URL
+    if (updates.featured_image !== undefined) {
+      let fImage = updates.featured_image?.trim() || null;
+      if (fImage && fImage.startsWith('data:image/')) {
+        fImage = await ensureExternalImageUrl(fImage, `banner-${updates.slug || id}`);
+      }
+      updateData.featuredImage = fImage;
+    }
+
+    // 2. Sanitize content: auto-upload any embedded Base64 images to Hygraph Assets
+    if (updates.content !== undefined) {
+      let contentStr = updates.content;
+      if (contentStr && contentStr.includes('data:image/')) {
+        contentStr = await processAndUploadContentImages(contentStr);
+      }
+      updateData.content = contentStr;
+    }
+
     if (updates.title !== undefined) updateData.title = updates.title.trim();
     if (updates.slug !== undefined) updateData.slug = updates.slug.trim().toLowerCase();
     if (updates.language !== undefined) updateData.language = updates.language;
     if (updates.translation_group_id !== undefined)
       updateData.translationGroupId = updates.translation_group_id;
-    if (updates.content !== undefined) updateData.content = updates.content;
+
     if (updates.excerpt !== undefined) updateData.excerpt = updates.excerpt?.trim() || null;
     if (updates.meta_title !== undefined) updateData.metaTitle = updates.meta_title?.trim() || null;
     if (updates.meta_description !== undefined)
       updateData.metaDescription = updates.meta_description?.trim() || null;
-    if (updates.featured_image !== undefined)
-      updateData.featuredImage = updates.featured_image?.trim() || null;
+
     if (updates.featured_image_alt !== undefined)
       updateData.featuredImageAlt = updates.featured_image_alt?.trim() || null;
     if (updates.is_featured !== undefined) updateData.isFeatured = updates.is_featured;
@@ -468,6 +518,15 @@ export const hygraphBlogService = {
           }
         }
       `;
+      // Pre-flight payload size check against Hygraph 30KB limit
+      const payloadJson = JSON.stringify({ query: mutation, variables: { id, data: updateData } });
+      const payloadBytes = new TextEncoder().encode(payloadJson).length;
+      if (payloadBytes >= 29500) {
+        throw new Error(
+          `Article payload is too large (${(payloadBytes / 1024).toFixed(1)} KB). Hygraph's technical limit is 30 KB per request. Please shorten the article text slightly (~${Math.ceil((payloadBytes - 28000) / 1024)} KB) or split it into sections.`
+        );
+      }
+
       await hygraphRequest(mutation, { id, data: updateData });
     }
 

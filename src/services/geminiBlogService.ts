@@ -442,8 +442,13 @@ Return ONLY a valid JSON object matching this schema. Do not wrap in markdown ou
                 const uploadRes = await uploadAssetToHygraph(file);
                 return { url: uploadRes.url, type: 'nano_banana_realistic' };
               } catch (e) {
-                console.warn('Hygraph upload failed for Nano Banana banner, falling back to data URL:', e);
-                return { url: `data:${mime};base64,${base64}`, type: 'nano_banana_realistic' };
+                console.warn('Hygraph upload failed for Nano Banana banner, retrying once:', e);
+                try {
+                  const retryRes = await uploadAssetToHygraph(file);
+                  return { url: retryRes.url, type: 'nano_banana_realistic' };
+                } catch (retryErr) {
+                  console.warn('Hygraph banner retry failed, proceeding to canvas fallback:', retryErr);
+                }
               }
             }
           }
@@ -491,8 +496,13 @@ Return ONLY a valid JSON object matching this schema. Do not wrap in markdown ou
           const uploadRes = await uploadAssetToHygraph(file);
           return { url: uploadRes.url, type: 'nano_banana_realistic' };
         } catch (e) {
-          console.warn('Hygraph upload failed for Imagen 3 banner, falling back to data URL:', e);
-          return { url: `data:${mime};base64,${base64}`, type: 'nano_banana_realistic' };
+          console.warn('Hygraph upload failed for Imagen 3 banner, retrying once:', e);
+          try {
+            const retryRes = await uploadAssetToHygraph(file);
+            return { url: retryRes.url, type: 'nano_banana_realistic' };
+          } catch (retryErr) {
+            console.warn('Hygraph banner retry failed, proceeding to canvas fallback:', retryErr);
+          }
         }
       }
     } catch (e) {
@@ -721,8 +731,14 @@ Return ONLY a valid JSON object matching this schema. Do not wrap in markdown ou
       const result = await uploadAssetToHygraph(file);
       return result.url;
     } catch (e) {
-      console.warn('Direct Hygraph banner upload fallback to Data URL:', e);
-      return dataUrl;
+      console.warn('Direct Hygraph banner upload failed, retrying once...', e);
+      try {
+        const retryRes = await uploadAssetToHygraph(file);
+        return retryRes.url;
+      } catch (retryErr) {
+        console.warn('Hygraph banner upload failed, using hosted educational banner fallback:', retryErr);
+        return 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=1200&auto=format&fit=crop&q=80';
+      }
     }
   },
 };

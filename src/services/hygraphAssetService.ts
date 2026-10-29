@@ -178,7 +178,7 @@ export async function uploadAssetToHygraph(
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
       // Grace delay to allow Hygraph S3 ingestion worker to register file headers
-      await new Promise((resolve) => setTimeout(resolve, attempt === 1 ? 800 : 1200));
+      await new Promise((resolve) => setTimeout(resolve, attempt === 1 ? 1200 : attempt === 2 ? 2200 : 3500));
       const pubRes = await hygraphRequest<PublishAssetResponse>(publishMutation, { id: asset.id });
       if (pubRes?.publishAsset?.url) {
         publishedUrl = pubRes.publishAsset.url;
@@ -251,4 +251,64 @@ export async function uploadRemoteImageToHygraph(
 
   const file = new File([blob], `${fileNameHint}.${ext}`, { type: contentType });
   return uploadAssetToHygraph(file);
+}
+
+
+export async function ensureExternalImageUrl(
+  imageUrl: string,
+  fileNameHint: string = 'blog-banner'
+): Promise<string> {
+  if (!imageUrl || !imageUrl.trim()) return '';
+  const trimmed = imageUrl.trim();
+
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+    return trimmed;
+  }
+
+  if (trimmed.startsWith('data:image/')) {
+    try {
+      const res = await uploadBase64ImageToHygraph(trimmed, fileNameHint);
+      return res.url;
+    } catch (err: any) {
+      console.error('Failed to convert Base64 image to Hygraph asset:', err);
+      throw new Error(
+        `Failed to upload banner image to CDN: ${err.message || String(err)}. Base64 images cannot be saved directly to Hygraph due to the 30KB request limit.`
+      );
+    }
+  }
+
+  return trimmed;
+}
+
+export async function processAndUploadContentImages(content: string): Promise<string> {
+  if (!content || !content.includes('data:image/')) {
+    return content;
+  }
+
+  const dataUriRegex = /data:image\/[a-zA-Z0-9.+_-]+;base64,[A-Za-z0-9+/=]+/g;
+  const matches = content.match(dataUriRegex);
+  if (!matches || matches.length === 0) {
+    return content;
+  }
+
+  let updatedContent = content;
+  const uniqueMatches = Array.from(new Set(matches));
+
+  for (let i = 0; i < uniqueMatches.length; i++) {
+    const dataUri = uniqueMatches[i];
+    try {
+      const uploadRes = await uploadBase64ImageToHygraph(
+        dataUri,
+        `content-img-${Date.now()}-${i + 1}`
+      );
+      updatedContent = updatedContent.split(dataUri).join(uploadRes.url);
+    } catch (err: any) {
+      console.error(`Failed to upload inline content image ${i + 1}:`, err);
+      throw new Error(
+        `Failed to upload pasted image in article content to Hygraph Assets: ${err.message || String(err)}. Please remove the pasted image and use the Image Upload button instead.`
+      );
+    }
+  }
+
+  return updatedContent;
 }

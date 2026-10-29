@@ -41,6 +41,14 @@ export async function hygraphRequest<T = any>(
 
   if (!response.ok) {
     const errorText = await response.text();
+    if (
+      response.status === 413 ||
+      errorText.includes('payload exceeds technical request size limit')
+    ) {
+      throw new Error(
+        "Hygraph Payload Limit Exceeded (HTTP 413): The article payload exceeds Hygraph's 30 KB limit. Ensure all images are uploaded to the CDN, and avoid raw inline Base64 data."
+      );
+    }
     throw new Error(
       `Hygraph HTTP Error (${response.status} ${response.statusText}): ${errorText}`
     );
