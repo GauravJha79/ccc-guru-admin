@@ -47,5 +47,6 @@ export const ROUTES = {
   PROFILE: '/settings/profile',
   ADMIN_USERS: '/settings/admins',
   DATABASE_SETUP: '/settings/database',
+  TELEGRAM_ANNOUNCEMENT: '/settings/telegram-announcement',
 } as const;
 

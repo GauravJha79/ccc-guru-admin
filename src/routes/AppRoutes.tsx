@@ -31,6 +31,7 @@ import { EnrollmentsPage } from '../pages/enrollments/EnrollmentsPage';
 import { AdminProfilePage } from '../pages/settings/AdminProfilePage';
 import { AdminUsersPage } from '../pages/settings/AdminUsersPage';
 import { DatabaseSetupPage } from '../pages/settings/DatabaseSetupPage';
+import { TelegramAnnouncementPage } from '../pages/settings/TelegramAnnouncementPage';
 import { NotFoundPage } from '../pages/NotFoundPage';
 
 export const AppRoutes: React.FC = () => {
@@ -97,6 +98,7 @@ export const AppRoutes: React.FC = () => {
           }
         />
         <Route path={ROUTES.DATABASE_SETUP} element={<DatabaseSetupPage />} />
+        <Route path={ROUTES.TELEGRAM_ANNOUNCEMENT} element={<TelegramAnnouncementPage />} />
 
         {/* Catch All Inside Layout */}
         <Route path="*" element={<NotFoundPage />} />

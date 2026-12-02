@@ -434,6 +434,18 @@ CREATE POLICY "Public can view course_module_notes" ON public.course_module_note
 CREATE POLICY "Public can view course_module_tests" ON public.course_module_tests FOR SELECT USING (true);
 CREATE POLICY "Public can view course_module_questions" ON public.course_module_questions FOR SELECT USING (true);
 
+-- 26. Global Site Settings Table (Telegram Announcement, etc.)
+CREATE TABLE IF NOT EXISTS public.site_settings (
+    key VARCHAR(100) PRIMARY KEY,
+    value JSONB NOT NULL,
+    updated_by UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+ALTER TABLE public.site_settings ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Public can view site_settings" ON public.site_settings FOR SELECT USING (true);
+CREATE POLICY "Admins have full access to site_settings" ON public.site_settings FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+
 -- Storage Buckets Creation (Run once)
 INSERT INTO storage.buckets (id, name, public) VALUES ('notes-pdf', 'notes-pdf', true) ON CONFLICT (id) DO NOTHING;
 INSERT INTO storage.buckets (id, name, public) VALUES ('notes-thumbnails', 'notes-thumbnails', true) ON CONFLICT (id) DO NOTHING;

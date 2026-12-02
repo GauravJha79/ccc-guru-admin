@@ -19,6 +19,7 @@ import {
   GraduationCap,
   CreditCard,
   CheckCircle2,
+  Send,
 } from "lucide-react";
 import { ROUTES } from "../../constants/routes";
 import { useAuth } from "../../contexts/AuthContext";
@@ -163,6 +164,11 @@ export const Sidebar: React.FC<{ onCloseMobile?: () => void }> = ({
           path: ROUTES.ADMIN_USERS,
           icon: <Shield className="w-4 h-4" />,
           superAdminOnly: true,
+        },
+        {
+          label: "Announcement Bar",
+          path: ROUTES.TELEGRAM_ANNOUNCEMENT,
+          icon: <Send className="w-4 h-4" />,
         },
         {
           label: "Database Schema & Setup",
